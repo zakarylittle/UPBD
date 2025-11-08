@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Happy Birthday Uncle Phil!</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: Arial, sans-serif;
+        }
+        
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #music-toggle {
+            position: fixed;
+            bottom: 60px;
+            left: 20px;
+            z-index: 1000;
+            color: white;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            user-select: none;
+        }
+        
+        #wireframe-toggle {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000;
+            color: white;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            user-select: none;
+        }
+        
+        #music-toggle input[type="checkbox"],
+        #wireframe-toggle input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+        
+        #music-toggle label,
+        #wireframe-toggle label {
+            cursor: pointer;
+        }
+        
+        #balloon-counter {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            color: white;
+            font-family: Arial, sans-serif;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            display: none; /* Hidden by default, shown after 10 pops */
+        }
+        
+        #secret-rickroll-button {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            z-index: 1001;
+            background: transparent;
+            border: none;
+            cursor: default;
+            opacity: 0;
+            pointer-events: none; /* Not clickable */
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <button id="secret-rickroll-button" title="Secret Rickroll Button"></button>
+    <div id="music-toggle">
+        <input type="checkbox" id="music-checkbox">
+        <label for="music-checkbox">Music</label>
+    </div>
+    <div id="wireframe-toggle">
+        <input type="checkbox" id="wireframe-checkbox">
+        <label for="wireframe-checkbox">Wireframe</label>
+    </div>
+    <div id="balloon-counter">0/100</div>
+    
+    <!-- Tone.js library for music generation -->
+    <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+
+    <script type="module">
+        // Load Rapier - try multiple methods
+        async function loadRapier() {
+            // Method 1: Try esm.sh (handles WASM automatically)
+            try {
+                const rapierModule = await import('https://esm.sh/@dimforge/rapier3d@0.11.2');
+                console.log('Rapier module loaded, structure:', Object.keys(rapierModule));
+                
+                let RAPIER = rapierModule;
+                
+                // Handle different export structures
+                if (rapierModule.default) {
+                    if (typeof rapierModule.default === 'function') {
+                        // Default is init function
+                        await rapierModule.default();
+                        RAPIER = rapierModule;
+                    } else if (rapierModule.default.World) {
+                        // Default is the RAPIER namespace
+                        RAPIER = rapierModule.default;
+                    } else if (rapierModule.World) {
+                        // RAPIER is at top level
+                        RAPIER = rapierModule;
+                    } else {
+                        RAPIER = rapierModule.default;
+                    }
+                }
+                
+                // Verify RAPIER has the classes we need
+                if (!RAPIER.World) {
+                    console.error('RAPIER.World not found. Available keys:', Object.keys(RAPIER));
+                    throw new Error('RAPIER.World not found');
+                }
+                
+                window.RAPIER = RAPIER;
+                window.rapierReady = true;
+                console.log('Rapier physics loaded successfully via esm.sh');
+                if (window.startApp) window.startApp();
+                return;
+            } catch (e) {
+                console.warn('esm.sh failed, trying skypack...', e);
+            }
+            
+            // Method 2: Try skypack
+            try {
+                const rapierModule = await import('https://cdn.skypack.dev/@dimforge/rapier3d@0.11.2');
+                let RAPIER = rapierModule;
+                
+                if (rapierModule.default) {
+                    if (typeof rapierModule.default === 'function') {
+                        await rapierModule.default();
+                        RAPIER = rapierModule;
+                    } else if (rapierModule.default.World) {
+                        RAPIER = rapierModule.default;
+                    } else {
+                        RAPIER = rapierModule.default;
+                    }
+                }
+                
+                if (!RAPIER.World) {
+                    throw new Error('RAPIER.World not found');
+                }
+                
+                window.RAPIER = RAPIER;
+                window.rapierReady = true;
+                console.log('Rapier physics loaded successfully via skypack');
+                if (window.startApp) window.startApp();
+                return;
+            } catch (e) {
+                console.warn('skypack failed, using Matter.js fallback...', e);
+            }
+            
+            throw new Error('All Rapier sources failed');
+        }
+        
+        loadRapier().catch(error => {
+            console.warn('Rapier failed to load, using Matter.js fallback:', error);
+            // Fallback to Matter.js
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js';
+            script.onload = function() {
+                window.matterReady = true;
+                console.log('Matter.js loaded as fallback');
+                if (window.startApp) window.startApp();
+            };
+            script.onerror = function() {
+                console.warn('All physics engines failed. Continuing without physics.');
+                window.rapierReady = false;
+                if (window.startApp) window.startApp();
+            };
+            document.head.appendChild(script);
+        });
+    </script>
+    
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+        import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+
+        // Helper function to create visible wireframe edges using thin boxes
+        function createBoxWireframe(width, height, depth) {
+            const group = new THREE.Group();
+            const w = width / 2, h = height / 2, d = depth / 2;
+            const lineThickness = 0.15; // Much thicker to be clearly visible
+            
+            // Use MeshBasicMaterial so it's always visible without lighting
+            const material = new THREE.MeshBasicMaterial({ 
+                color: 0xffffff // Bright white, always visible
+            });
+            
+            // Create 12 edges as thin boxes
+            const edges = [
+                // Bottom face (4 edges)
+                { pos: [0, -h, -d], size: [width, lineThickness, lineThickness], rot: [0, 0, 0] }, // front-bottom
+                { pos: [0, -h, d], size: [width, lineThickness, lineThickness], rot: [0, 0, 0] }, // back-bottom
+                { pos: [-w, -h, 0], size: [lineThickness, lineThickness, depth], rot: [0, 0, 0] }, // left-bottom
+                { pos: [w, -h, 0], size: [lineThickness, lineThickness, depth], rot: [0, 0, 0] }, // right-bottom
+                // Top face (4 edges)
+                { pos: [0, h, -d], size: [width, lineThickness, lineThickness], rot: [0, 0, 0] }, // front-top
+                { pos: [0, h, d], size: [width, lineThickness, lineThickness], rot: [0, 0, 0] }, // back-top
+                { pos: [-w, h, 0], size: [lineThickness, lineThickness, depth], rot: [0, 0, 0] }, // left-top
+                { pos: [w, h, 0], size: [lineThickness, lineThickness, depth], rot: [0, 0, 0] }, // right-top
+                // Vertical edges (4 edges)
+                { pos: [-w, 0, -d], size: [lineThickness, height, lineThickness], rot: [0, 0, 0] }, // front-left
+                { pos: [w, 0, -d], size: [lineThickness, height, lineThickness], rot: [0, 0, 0] }, // front-right
+                { pos: [-w, 0, d], size: [lineThickness, height, lineThickness], rot: [0, 0, 0] }, // back-left
+                { pos: [w, 0, d], size: [lineThickness, height, lineThickness], rot: [0, 0, 0] }  // back-right
+            ];
+            
+            edges.forEach(edge => {
+                const geometry = new THREE.BoxGeometry(edge.size[0], edge.size[1], edge.size[2]);
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.position.set(edge.pos[0], edge.pos[1], edge.pos[2]);
+                group.add(mesh);
+            });
+            
+            return group;
+        }
+
+        // Wait for physics engine or start anyway
+        function waitForPhysics() {
+            return new Promise((resolve) => {
+                if (window.RAPIER || window.Matter) {
+                    resolve();
+                    return;
+                }
+                
+                let attempts = 0;
+                const maxAttempts = 100; // 5 seconds max wait
+                const checkInterval = setInterval(() => {
+                    attempts++;
+                    if (window.RAPIER || window.Matter) {
+                        clearInterval(checkInterval);
+                        resolve();
+                    } else if (attempts >= maxAttempts) {
+                        clearInterval(checkInterval);
+                        console.warn('Physics engine not loaded, continuing without physics');
+                        resolve(); // Resolve anyway to continue
+                    }
+                }, 50);
+            });
+        }
+
+        // Start the app
+        window.startApp = function() {
+            waitForPhysics().then(() => {
+                console.log('Starting app, RAPIER available:', !!window.RAPIER, 'Matter available:', !!window.Matter);
+                init();
+            });
+        };
+
+        // If physics is already loaded, start immediately
+        if (window.rapierReady !== undefined || window.matterReady !== undefined) {
+            window.startApp();
+        }
+
+        function init() {
+            let RAPIER = window.RAPIER;
+            
+            // Handle different Rapier export structures
+            if (RAPIER && RAPIER.default) {
+                // If default exists, it might be the actual RAPIER object
+                if (RAPIER.default.World) {
+                    RAPIER = RAPIER.default;
+                } else if (RAPIER.World) {
+                    // Keep as is
+                } else {
+                    // Try default as the main export
+                    RAPIER = RAPIER.default;
+                }
+            }
+            
+            const usePhysics = !!(RAPIER && RAPIER.World);
+            
+            // Update window.RAPIER to the correct structure for use elsewhere
+            if (RAPIER) {
+                window.RAPIER = RAPIER;
+            }
+            
+            let world = null;
+            let eventQueue = null;
+            if (usePhysics && RAPIER) {
+                try {
+                    // Physics world setup with Rapier
+                    world = new RAPIER.World({ x: 0.0, y: -9.82, z: 0.0 }); // Gravity
+                    eventQueue = new RAPIER.EventQueue(true);
+                    console.log('Rapier world initialized successfully');
+                } catch (error) {
+                    console.error('Failed to initialize Rapier world:', error);
+                    console.log('RAPIER object structure:', Object.keys(RAPIER || {}));
+                    console.log('RAPIER.World:', RAPIER.World);
+                    console.log('RAPIER.EventQueue:', RAPIER.EventQueue);
+                    RAPIER = null;
+                    window.RAPIER = null;
+                }
+            }
+
+            // Scene setup
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a1a);
+            scene.fog = new THREE.Fog(0x0a0a1a, 50, 200);
+
+            // Camera
+            const camera = new THREE.PerspectiveCamera(
+                75,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            camera.position.set(0, 0, 50);
+
+            // Renderer
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set(10, 10, 10);
+            scene.add(directionalLight);
+
+            // New color scheme: Persian Green, White, Blood Orange, Icterine
+            const persianGreen = 0x00A398;
+            const white = 0xFFFFFF;
+            const bloodOrange = 0xD00027;
+            const icterine = 0xFDF667;
+
+            const pointLight1 = new THREE.PointLight(persianGreen, 1, 100);
+            pointLight1.position.set(-20, 10, 20);
+            scene.add(pointLight1);
+
+            const pointLight2 = new THREE.PointLight(bloodOrange, 1, 100);
+            pointLight2.position.set(20, -10, 20);
+            scene.add(pointLight2);
+
+            // Balloon colors - mix of the new palette
+            const balloonColors = [
+                persianGreen, bloodOrange, icterine, white,
+                persianGreen, bloodOrange, icterine, white,
+                persianGreen, bloodOrange, icterine, white
+            ];
+
+            // Create balloons
+            const balloons = [];
+            const balloonCount = 100;
+            
+            // Balloon pop counter
+            let poppedCount = 0;
+
+            function createBalloon(color) {
+                const group = new THREE.Group();
+                
+                // Balloon body (sphere)
+                const balloonGeometry = new THREE.SphereGeometry(1.5, 16, 16);
+                const balloonMaterial = new THREE.MeshPhongMaterial({
+                    color: color,
+                    shininess: 100,
+                    emissive: color,
+                    emissiveIntensity: 0.3
+                });
+                const balloon = new THREE.Mesh(balloonGeometry, balloonMaterial);
+                balloon.scale.set(1, 1.3, 1);
+                group.add(balloon);
+
+                // Balloon tie/string
+                const stringGeometry = new THREE.CylinderGeometry(0.02, 0.02, 3, 8);
+                const stringMaterial = new THREE.MeshBasicMaterial({ color: 0x333333 });
+                const string = new THREE.Mesh(stringGeometry, stringMaterial);
+                string.position.y = -2;
+                group.add(string);
+
+                // Random initial position
+                const initialPos = new THREE.Vector3(
+                    (Math.random() - 0.5) * 60,
+                    (Math.random() - 0.5) * 40,
+                    (Math.random() - 0.5) * 40 - 20
+                );
+                group.position.copy(initialPos);
+
+                // Physics body for balloon (only if physics is available)
+                if (usePhysics && RAPIER && world) {
+                    // Create rigid body with Rapier - improved physics
+                    const rigidBodyDesc = RAPIER.RigidBodyDesc.dynamic()
+                        .setLinearDamping(0.5) // More damping for realistic air resistance
+                        .setAngularDamping(0.8) // Higher angular damping to help righting
+                        .setTranslation(initialPos.x, initialPos.y, initialPos.z);
+                    const body = world.createRigidBody(rigidBodyDesc);
+                    
+                    // Create sphere collider
+                    const colliderDesc = RAPIER.ColliderDesc.ball(1.5)
+                        .setDensity(0.1); // Light density for floating
+                    world.createCollider(colliderDesc, body);
+                    
+                    // Add random initial velocity
+                    body.setLinvel(
+                        new RAPIER.Vector3(
+                            (Math.random() - 0.5) * 2,
+                            (Math.random() - 0.5) * 2,
+                            (Math.random() - 0.5) * 2
+                        ),
+                        true
+                    );
+                    
+                    // Add small initial angular velocity
+                    body.setAngvel(
+                        new RAPIER.Vector3(
+                            (Math.random() - 0.5) * 0.3,
+                            (Math.random() - 0.5) * 0.3,
+                            (Math.random() - 0.5) * 0.3
+                        ),
+                        true
+                    );
+                    
+                    // Store for applying forces each frame
+                    group.userData.physicsBody = body;
+                    group.userData.buoyancyForce = 5;
+                    // Individual wind properties for each balloon
+                    group.userData.windStrength = 0.4 + Math.random() * 0.4; // Varying wind strength
+                    group.userData.windDirection = new THREE.Vector3(
+                        (Math.random() - 0.5) * 2,
+                        0,
+                        (Math.random() - 0.5) * 2
+                    ).normalize(); // Random wind direction
+                    group.userData.windChangeTime = Math.random() * 10; // When to change wind
+                    group.userData.stringLength = 3; // String length for righting torque
+                } else {
+                    // Fallback: manual animation
+                    group.userData.velocity = new THREE.Vector3(
+                        (Math.random() - 0.5) * 0.1,
+                        (Math.random() - 0.5) * 0.1,
+                        (Math.random() - 0.5) * 0.1
+                    );
+                    group.userData.rotationSpeed = {
+                        x: (Math.random() - 0.5) * 0.02,
+                        y: (Math.random() - 0.5) * 0.02,
+                        z: (Math.random() - 0.5) * 0.02
+                    };
+                }
+                
+                // Store references
+                group.userData.color = color;
+                group.userData.isBalloon = true;
+
+                return group;
+            }
+
+            // Create boundaries and wireframes - always create wireframes for visualization
+            const boundaryWireframes = [];
+            
+            // Calculate visible area based on camera and window size
+            const cameraDistance = 50; // Camera Z position
+            const fov = 75; // Field of view in degrees
+            const aspect = window.innerWidth / window.innerHeight;
+            
+            // Calculate visible world bounds at camera distance
+            const visibleHeight = 2 * Math.tan((fov * Math.PI / 180) / 2) * cameraDistance;
+            const visibleWidth = visibleHeight * aspect;
+            
+            // Add padding from edges (20% padding on each side)
+            const paddingPercent = 0.2;
+            const boundaryWidth = visibleWidth * (1 - paddingPercent * 2);
+            const boundaryHeight = visibleHeight * (1 - paddingPercent * 2);
+            const boundaryDepth = 40; // Keep same depth
+            
+            // Create boundary definitions
+            const boundaries = [
+                // Floor
+                { pos: [0, -boundaryHeight / 2, 0], size: [boundaryWidth, 0.1, boundaryDepth] },
+                // Ceiling
+                { pos: [0, boundaryHeight / 2, 0], size: [boundaryWidth, 0.1, boundaryDepth] },
+                // Walls
+                { pos: [boundaryWidth / 2, 0, 0], size: [0.1, boundaryHeight, boundaryDepth] }, // Right
+                { pos: [-boundaryWidth / 2, 0, 0], size: [0.1, boundaryHeight, boundaryDepth] }, // Left
+                { pos: [0, 0, boundaryDepth / 2], size: [boundaryWidth, boundaryHeight, 0.1] }, // Front
+                { pos: [0, 0, -boundaryDepth / 2], size: [boundaryWidth, boundaryHeight, 0.1] } // Back
+            ];
+            
+            // Always create wireframes for visualization
+            boundaries.forEach(boundary => {
+                const wireframe = createBoxWireframe(boundary.size[0], boundary.size[1], boundary.size[2]);
+                wireframe.position.set(boundary.pos[0], boundary.pos[1], boundary.pos[2]);
+                wireframe.visible = false; // Start hidden
+                wireframe.renderOrder = 1000; // Render on top
+                scene.add(wireframe);
+                boundaryWireframes.push(wireframe);
+            });
+            
+            // Create physics boundaries only if Rapier is available
+            if (usePhysics && RAPIER && world) {
+                boundaries.forEach(boundary => {
+                    const bodyDesc = RAPIER.RigidBodyDesc.fixed()
+                        .setTranslation(...boundary.pos);
+                    const body = world.createRigidBody(bodyDesc);
+                    const collider = RAPIER.ColliderDesc.cuboid(...boundary.size.map(s => s / 2));
+                    world.createCollider(collider, body);
+                });
+            }
+
+            // Create all balloons
+            for (let i = 0; i < balloonCount; i++) {
+                const color = balloonColors[Math.floor(Math.random() * balloonColors.length)];
+                const balloon = createBalloon(color);
+                scene.add(balloon);
+                balloons.push(balloon);
+            }
+
+            // Confetti system
+            const confettiParticles = [];
+
+            function createConfetti(position, color) {
+                // Confetti palette colors
+                const confettiPalette = [persianGreen, white, bloodOrange, icterine];
+                
+                const confettiCount = 30;
+                for (let i = 0; i < confettiCount; i++) {
+                    const size = Math.random() * 0.3 + 0.1;
+                    const geometry = new THREE.PlaneGeometry(size, size);
+                    
+                    // Use random color from palette instead of balloon color
+                    const randomColor = confettiPalette[Math.floor(Math.random() * confettiPalette.length)];
+                    
+                    const material = new THREE.MeshBasicMaterial({
+                        color: randomColor,
+                        side: THREE.DoubleSide,
+                        transparent: true,
+                        opacity: 1
+                    });
+                    const confetti = new THREE.Mesh(geometry, material);
+                    
+                    // Random position around balloon
+                    const confettiPos = new THREE.Vector3(
+                        position.x + (Math.random() - 0.5) * 2,
+                        position.y + (Math.random() - 0.5) * 2,
+                        position.z + (Math.random() - 0.5) * 2
+                    );
+                    confetti.position.copy(confettiPos);
+
+                    // Physics body for confetti (only if physics is available)
+                    if (usePhysics && RAPIER && world) {
+                        // Create rigid body for confetti
+                        const confettiBodyDesc = RAPIER.RigidBodyDesc.dynamic()
+                            .setLinearDamping(0.3)
+                            .setAngularDamping(0.3)
+                            .setTranslation(confettiPos.x, confettiPos.y, confettiPos.z);
+                        const confettiBody = world.createRigidBody(confettiBodyDesc);
+                        
+                        // Create box collider (thin box for confetti)
+                        const confettiCollider = RAPIER.ColliderDesc.cuboid(size * 0.5, size * 0.5, 0.01)
+                            .setDensity(0.01);
+                        world.createCollider(confettiCollider, confettiBody);
+                        
+                        // Random initial velocity (explosion effect)
+                        confettiBody.setLinvel(
+                            new RAPIER.Vector3(
+                                (Math.random() - 0.5) * 8,
+                                Math.random() * 5 + 2,
+                                (Math.random() - 0.5) * 8
+                            ),
+                            true
+                        );
+                        
+                        // Random angular velocity for tumbling
+                        confettiBody.setAngvel(
+                            new RAPIER.Vector3(
+                                (Math.random() - 0.5) * 5,
+                                (Math.random() - 0.5) * 5,
+                                (Math.random() - 0.5) * 5
+                            ),
+                            true
+                        );
+                        
+                        confetti.userData.physicsBody = confettiBody;
+                    } else {
+                        // Fallback: manual animation
+                        confetti.userData.velocity = new THREE.Vector3(
+                            (Math.random() - 0.5) * 0.5,
+                            Math.random() * 0.3 + 0.2,
+                            (Math.random() - 0.5) * 0.5
+                        );
+                        confetti.userData.rotationSpeed = new THREE.Vector3(
+                            (Math.random() - 0.5) * 0.2,
+                            (Math.random() - 0.5) * 0.2,
+                            (Math.random() - 0.5) * 0.2
+                        );
+                    }
+
+                    confetti.userData.createdAt = Date.now();
+                    confetti.userData.maxLifetime = 2000; // 2 seconds
+
+                    scene.add(confetti);
+                    confettiParticles.push(confetti);
+                }
+            }
+
+        // Raycaster for click detection
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        
+        function onMouseClick(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(scene.children, true);
+
+            for (let i = 0; i < intersects.length; i++) {
+                let object = intersects[i].object;
+                
+                // Check for candle/flame click
+                let checkObject = object;
+                while (checkObject && checkObject.parent) {
+                    if (checkObject.userData.isCandle || checkObject.userData.isFlame) {
+                        // Candle clicked - start music
+                        if (window.startMusicFromCandle) {
+                            window.startMusicFromCandle();
+                        }
+                        return;
+                    }
+                    checkObject = checkObject.parent;
+                }
+                
+                // Find the balloon group (parent)
+                while (object && !object.userData.isBalloon) {
+                    object = object.parent;
+                }
+
+                if (object && object.userData.isBalloon) {
+                    // Pop the balloon
+                    const balloonIndex = balloons.indexOf(object);
+                    if (balloonIndex > -1) {
+                        // Create confetti at balloon position
+                        createConfetti(object.position, object.userData.color);
+                        
+                        // Remove physics body (if physics is available)
+                        if (object.userData.physicsBody && usePhysics && world && RAPIER) {
+                            world.removeRigidBody(object.userData.physicsBody);
+                        }
+                        
+                        // Remove balloon from scene and array
+                        scene.remove(object);
+                        balloons.splice(balloonIndex, 1);
+                        
+                        // Update pop counter
+                        poppedCount++;
+                        const counterElement = document.getElementById('balloon-counter');
+                        if (counterElement) {
+                            counterElement.textContent = `${poppedCount}/100`;
+                            // Show counter after 10 balloons are popped
+                            if (poppedCount >= 10) {
+                                counterElement.style.display = 'block';
+                            }
+                            // Play Rickroll when all 100 balloons are popped!
+                            if (poppedCount >= 100 && window.playRickroll) {
+                                window.playRickroll();
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        window.addEventListener('click', onMouseClick);
+        
+        // Right-click gust effect
+        function onRightClick(event) {
+            event.preventDefault(); // Prevent context menu
+            
+            // Get mouse position in normalized device coordinates
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            // Use raycasting to find 3D position in the scene
+            raycaster.setFromCamera(mouse, camera);
+            
+            // Calculate a point in the middle of the scene (at camera distance)
+            // If we hit something, use that point; otherwise use a point in front of camera
+            const intersects = raycaster.intersectObjects(scene.children, true);
+            let gustOrigin;
+            
+            if (intersects.length > 0) {
+                // Use the intersection point
+                gustOrigin = intersects[0].point;
+            } else {
+                // Use a point in the middle of the scene (at z=0, roughly center)
+                const distance = 50; // Distance from camera
+                const worldPos = new THREE.Vector3();
+                raycaster.ray.at(distance, worldPos);
+                gustOrigin = worldPos;
+            }
+            
+            // Apply gust force to all balloons
+            const gustStrength = 50.0; // Increased strength
+            const gustRadius = 50.0; // Increased radius
+            
+            balloons.forEach(balloon => {
+                if (balloon.userData.physicsBody && usePhysics && world && RAPIER) {
+                    const body = balloon.userData.physicsBody;
+                    const balloonPos = body.translation();
+                    
+                    // Calculate vector from gust origin to balloon
+                    const dx = balloonPos.x - gustOrigin.x;
+                    const dy = balloonPos.y - gustOrigin.y;
+                    const dz = balloonPos.z - gustOrigin.z;
+                    
+                    const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    
+                    // Apply force based on distance (closer = stronger)
+                    if (distance < gustRadius && distance > 0.1) {
+                        // Normalize direction
+                        const invDistance = 1.0 / distance;
+                        const dirX = dx * invDistance;
+                        const dirY = dy * invDistance;
+                        const dirZ = dz * invDistance;
+                        
+                        // Strength decreases with distance
+                        const distanceFactor = 1.0 - (distance / gustRadius);
+                        const forceMagnitude = gustStrength * distanceFactor;
+                        
+                        // Apply impulse to balloon (using applyImpulseAtPoint for better effect)
+                        const impulse = new RAPIER.Vector3(
+                            dirX * forceMagnitude,
+                            dirY * forceMagnitude,
+                            dirZ * forceMagnitude
+                        );
+                        body.applyImpulse(impulse, true);
+                    }
+                }
+            });
+            
+            console.log('Gust applied from:', gustOrigin);
+        }
+        
+        window.addEventListener('contextmenu', onRightClick);
+
+        // Store neon elements for animation
+        let neonElements = {
+            material: null,
+            light: null,
+            glowMaterial: null
+        };
+
+        // Store text physics objects and strings
+        const textPhysicsObjects = [];
+        const stringObjects = [];
+
+        // Load fonts and create text
+        const fontLoader = new FontLoader();
+        
+        fontLoader.load('https://threejs.org/examples/fonts/helvetiker_bold.typeface.json', (font) => {
+            // Helper function to create text word with physics
+            function createTextWord(text, size, height, position, color, isNeon = false) {
+                const geometry = new TextGeometry(text, {
+                    font: font,
+                    size: size,
+                    height: height,
+                    curveSegments: 12,
+                    bevelEnabled: true,
+                    bevelThickness: isNeon ? 0.2 : 0.5,
+                    bevelSize: isNeon ? 0.1 : 0.3,
+                    bevelOffset: 0,
+                    bevelSegments: isNeon ? 3 : 5
+                });
+                
+                geometry.computeBoundingBox();
+                const width = geometry.boundingBox.max.x - geometry.boundingBox.min.x;
+                geometry.translate(-width / 2, 0, 0);
+
+                const material = new THREE.MeshPhongMaterial({
+                    color: color,
+                    shininess: isNeon ? 300 : 100,
+                    emissive: color,
+                    emissiveIntensity: isNeon ? 1.0 : 0.2
+                });
+
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.position.copy(position);
+                scene.add(mesh);
+
+                // Add glow for neon text
+                if (isNeon) {
+                    const glowGeometry = geometry.clone();
+                    const glowMaterial = new THREE.MeshBasicMaterial({
+                        color: color,
+                        transparent: true,
+                        opacity: 0.3
+                    });
+                    const glowMesh = new THREE.Mesh(glowGeometry, glowMaterial);
+                    glowMesh.scale.multiplyScalar(1.1);
+                    glowMesh.position.copy(mesh.position);
+                    glowMesh.position.z -= 0.1;
+                    scene.add(glowMesh);
+                }
+
+                // Create physics body for text
+                let physicsBody = null;
+                if (usePhysics && RAPIER && world) {
+                    const bbox = geometry.boundingBox;
+                    const textSize = {
+                        x: (bbox.max.x - bbox.min.x) / 2,
+                        y: (bbox.max.y - bbox.min.y) / 2,
+                        z: height / 2
+                    };
+                    
+                    const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+                        .setLinearDamping(0.3)
+                        .setAngularDamping(0.3)
+                        .setTranslation(position.x, position.y, position.z);
+                    physicsBody = world.createRigidBody(bodyDesc);
+                    
+                    const collider = RAPIER.ColliderDesc.cuboid(textSize.x, textSize.y, textSize.z)
+                        .setDensity(0.1); // Light like a balloon
+                    world.createCollider(collider, physicsBody);
+                }
+
+                // Create anchor points and strings (2 strings per word - left and right edges)
+                const anchorHeight = 8; // Height above text (reduced for shorter ropes)
+                const halfWidth = width / 2; // Half the word width to get to edges
+                const anchors = [
+                    { x: position.x - halfWidth, y: position.y + anchorHeight, z: position.z }, // Left edge
+                    { x: position.x + halfWidth, y: position.y + anchorHeight, z: position.z }  // Right edge
+                ];
+
+                const strings = [];
+                anchors.forEach(anchor => {
+                    const stringGeometry = new THREE.CylinderGeometry(0.02, 0.02, 1, 8);
+                    const stringMaterial = new THREE.MeshBasicMaterial({
+                        color: 0x888888,
+                        transparent: true,
+                        opacity: 0.5
+                    });
+                    const stringMesh = new THREE.Mesh(stringGeometry, stringMaterial);
+                    scene.add(stringMesh);
+                    strings.push({ mesh: stringMesh, anchor: anchor });
+                });
+
+                return {
+                    mesh: mesh,
+                    physicsBody: physicsBody,
+                    strings: strings,
+                    originalPosition: position.clone(),
+                    width: width
+                };
+            }
+
+            // Create "Happy Birthday" - split into two words with proper spacing
+            // Position "Happy" first, then "Birthday" with gap
+            const happyWord = createTextWord('Happy', 4, 2, new THREE.Vector3(0, 5, 0), icterine);
+            const happyWidth = happyWord.width;
+            const gap = 2; // Gap between words
+            const birthdayWord = createTextWord('Birthday', 4, 2, new THREE.Vector3(happyWidth / 2 + gap + 0, 5, 0), icterine);
+            const birthdayWidth = birthdayWord.width;
+            
+            // Center both words around x: 0 (candle center)
+            const totalWidth = happyWidth + gap + birthdayWidth;
+            happyWord.mesh.position.x = -totalWidth / 2 + happyWidth / 2;
+            birthdayWord.mesh.position.x = totalWidth / 2 - birthdayWidth / 2;
+            if (happyWord.physicsBody && usePhysics && RAPIER) {
+                happyWord.physicsBody.setTranslation(new RAPIER.Vector3(happyWord.mesh.position.x, 5, 0), true);
+                happyWord.originalPosition.x = happyWord.mesh.position.x;
+            } else {
+                happyWord.originalPosition.x = happyWord.mesh.position.x;
+            }
+            if (birthdayWord.physicsBody && usePhysics && RAPIER) {
+                birthdayWord.physicsBody.setTranslation(new RAPIER.Vector3(birthdayWord.mesh.position.x, 5, 0), true);
+                birthdayWord.originalPosition.x = birthdayWord.mesh.position.x;
+            } else {
+                birthdayWord.originalPosition.x = birthdayWord.mesh.position.x;
+            }
+            // Update string anchors for new positions
+            happyWord.strings.forEach((string, i) => {
+                string.anchor.x = happyWord.mesh.position.x + (i === 0 ? -happyWidth / 2 : happyWidth / 2);
+            });
+            birthdayWord.strings.forEach((string, i) => {
+                string.anchor.x = birthdayWord.mesh.position.x + (i === 0 ? -birthdayWidth / 2 : birthdayWidth / 2);
+            });
+            
+            textPhysicsObjects.push(happyWord, birthdayWord);
+
+            // Create "Uncle Phil" - split into two words with proper spacing
+            const uncleWord = createTextWord('Uncle', 3, 1.5, new THREE.Vector3(0, -5, 5), persianGreen, true);
+            const uncleWidth = uncleWord.width;
+            const philWord = createTextWord('Phil', 3, 1.5, new THREE.Vector3(uncleWidth / 2 + gap + 0, -5, 5), persianGreen, true);
+            const philWidth = philWord.width;
+            
+            // Center both words around x: 0 (candle center)
+            const totalWidth2 = uncleWidth + gap + philWidth;
+            uncleWord.mesh.position.x = -totalWidth2 / 2 + uncleWidth / 2;
+            philWord.mesh.position.x = totalWidth2 / 2 - philWidth / 2;
+            if (uncleWord.physicsBody && usePhysics && RAPIER) {
+                uncleWord.physicsBody.setTranslation(new RAPIER.Vector3(uncleWord.mesh.position.x, -5, 5), true);
+                uncleWord.originalPosition.x = uncleWord.mesh.position.x;
+            } else {
+                uncleWord.originalPosition.x = uncleWord.mesh.position.x;
+            }
+            if (philWord.physicsBody && usePhysics && RAPIER) {
+                philWord.physicsBody.setTranslation(new RAPIER.Vector3(philWord.mesh.position.x, -5, 5), true);
+                philWord.originalPosition.x = philWord.mesh.position.x;
+            } else {
+                philWord.originalPosition.x = philWord.mesh.position.x;
+            }
+            // Update string anchors for new positions
+            uncleWord.strings.forEach((string, i) => {
+                string.anchor.x = uncleWord.mesh.position.x + (i === 0 ? -uncleWidth / 2 : uncleWidth / 2);
+            });
+            philWord.strings.forEach((string, i) => {
+                string.anchor.x = philWord.mesh.position.x + (i === 0 ? -philWidth / 2 : philWidth / 2);
+            });
+            
+            textPhysicsObjects.push(uncleWord, philWord);
+
+            // Store neon elements for animation
+            if (uncleWord.mesh && philWord.mesh) {
+                neonElements.material = uncleWord.mesh.material;
+                // Create neon light between the two words
+                const neonLight = new THREE.PointLight(persianGreen, 2, 30);
+                neonLight.position.set(0, -5, 5);
+                scene.add(neonLight);
+                neonElements.light = neonLight;
+                neonElements.glowMaterial = null; // Will be set if needed
+            }
+
+            // Create 4-tier birthday cake (3x larger)
+            const cakePosition = new THREE.Vector3(0, -20, 0); // Moved lower so flame doesn't cut through text
+            const cakeScale = 3.0; // 3x larger
+            const cakeTiers = [
+                { radius: 2.5 * cakeScale, height: 0.8 * cakeScale, color: white, y: 0 },
+                { radius: 2.0 * cakeScale, height: 0.7 * cakeScale, color: bloodOrange, y: 0.8 * cakeScale },
+                { radius: 1.5 * cakeScale, height: 0.6 * cakeScale, color: persianGreen, y: (0.8 + 0.7) * cakeScale },
+                { radius: 1.0 * cakeScale, height: 0.5 * cakeScale, color: icterine, y: (0.8 + 0.7 + 0.6) * cakeScale }
+            ];
+
+            const cakeGroup = new THREE.Group();
+            let cakePhysicsBody = null;
+
+            cakeTiers.forEach((tier, index) => {
+                const tierGeometry = new THREE.CylinderGeometry(tier.radius, tier.radius, tier.height, 32);
+                const tierMaterial = new THREE.MeshPhongMaterial({ color: tier.color });
+                const tierMesh = new THREE.Mesh(tierGeometry, tierMaterial);
+                tierMesh.position.y = tier.y;
+                cakeGroup.add(tierMesh);
+            });
+
+            // Add candle on top (scaled)
+            const topTierHeight = (0.8 + 0.7 + 0.6 + 0.5) * cakeScale;
+            const candleGeometry = new THREE.CylinderGeometry(0.1 * cakeScale, 0.1 * cakeScale, 0.3 * cakeScale, 16);
+            const candleMaterial = new THREE.MeshPhongMaterial({ color: white });
+            const candleMesh = new THREE.Mesh(candleGeometry, candleMaterial);
+            candleMesh.position.y = topTierHeight + 0.15 * cakeScale;
+            candleMesh.userData.isCandle = true; // Mark for click detection
+            cakeGroup.add(candleMesh);
+
+            // Create animated flame (scaled)
+            const flameGroup = new THREE.Group();
+            const flameGeometry = new THREE.ConeGeometry(0.15 * cakeScale, 0.4 * cakeScale, 8);
+            const flameMaterial = new THREE.MeshBasicMaterial({
+                color: 0xff6600,
+                transparent: true,
+                opacity: 0.9
+            });
+            const flameMesh = new THREE.Mesh(flameGeometry, flameMaterial);
+            flameMesh.position.y = 0.2 * cakeScale;
+            flameMesh.userData.isFlame = true; // Mark for click detection
+            flameGroup.add(flameMesh);
+
+            // Add inner flame (scaled)
+            const innerFlameGeometry = new THREE.ConeGeometry(0.08 * cakeScale, 0.25 * cakeScale, 8);
+            const innerFlameMaterial = new THREE.MeshBasicMaterial({
+                color: 0xffff00,
+                transparent: true,
+                opacity: 0.8
+            });
+            const innerFlameMesh = new THREE.Mesh(innerFlameGeometry, innerFlameMaterial);
+            innerFlameMesh.position.y = 0.1 * cakeScale;
+            innerFlameMesh.userData.isFlame = true; // Mark for click detection
+            flameGroup.add(innerFlameMesh);
+
+            flameGroup.position.y = topTierHeight + 0.3 * cakeScale + 0.2 * cakeScale;
+            flameGroup.userData.isFlame = true; // Mark for click detection
+            cakeGroup.add(flameGroup);
+
+            // Create point light for candle flame (scaled range)
+            const candleFlameLight = new THREE.PointLight(0xff6600, 2, 10 * cakeScale);
+            candleFlameLight.position.set(0, topTierHeight + 0.3 * cakeScale + 0.2 * cakeScale, 0);
+            cakeGroup.add(candleFlameLight);
+            
+            // Store references globally for music interaction
+            window.candleFlameGroup = flameGroup;
+            window.candleFlameLight = candleFlameLight;
+
+            cakeGroup.position.copy(cakePosition);
+            scene.add(cakeGroup);
+
+            // Create physics body for cake
+            if (usePhysics && RAPIER && world) {
+                const cakeBodyDesc = RAPIER.RigidBodyDesc.dynamic()
+                    .setLinearDamping(0.3)
+                    .setAngularDamping(0.3)
+                    .setTranslation(cakePosition.x, cakePosition.y, cakePosition.z);
+                cakePhysicsBody = world.createRigidBody(cakeBodyDesc);
+                
+                // Create colliders for each tier
+                cakeTiers.forEach(tier => {
+                    const collider = RAPIER.ColliderDesc.cylinder(tier.height / 2, tier.radius)
+                        .setTranslation(0, tier.y, 0)
+                        .setDensity(0.1);
+                    world.createCollider(collider, cakePhysicsBody);
+                });
+            }
+
+            // Create 4 strings for cake (one at each corner)
+            const cakeStringOffset = 2.0 * cakeScale; // Scaled for larger cake
+            const cakeAnchorHeight = 8; // Reduced to match text anchors
+            const cakeAnchors = [
+                { x: cakePosition.x - cakeStringOffset, y: cakePosition.y + cakeAnchorHeight, z: cakePosition.z - cakeStringOffset },
+                { x: cakePosition.x + cakeStringOffset, y: cakePosition.y + cakeAnchorHeight, z: cakePosition.z - cakeStringOffset },
+                { x: cakePosition.x - cakeStringOffset, y: cakePosition.y + cakeAnchorHeight, z: cakePosition.z + cakeStringOffset },
+                { x: cakePosition.x + cakeStringOffset, y: cakePosition.y + cakeAnchorHeight, z: cakePosition.z + cakeStringOffset }
+            ];
+
+            const cakeStrings = [];
+            cakeAnchors.forEach(anchor => {
+                const stringGeometry = new THREE.CylinderGeometry(0.02, 0.02, 1, 8);
+                const stringMaterial = new THREE.MeshBasicMaterial({
+                    color: 0x888888,
+                    transparent: true,
+                    opacity: 0.5
+                });
+                const stringMesh = new THREE.Mesh(stringGeometry, stringMaterial);
+                scene.add(stringMesh);
+                cakeStrings.push({ mesh: stringMesh, anchor: anchor });
+            });
+
+            // Store cake data
+            const cakeData = {
+                group: cakeGroup,
+                physicsBody: cakePhysicsBody,
+                strings: cakeStrings,
+                originalPosition: cakePosition.clone(),
+                flameGroup: flameGroup,
+                flameLight: candleFlameLight
+            };
+            textPhysicsObjects.push(cakeData);
+        });
+
+        // Physics time step
+        const timeStep = 1 / 60; // 60 FPS
+        let lastTime = performance.now();
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Step physics simulation (if available)
+            if (usePhysics && world && RAPIER) {
+                const currentTime = performance.now();
+                const deltaTime = (currentTime - lastTime) / 1000;
+                lastTime = currentTime;
+                
+                // Apply forces to balloons (buoyancy, wind, and righting torque)
+                const windTime = Date.now() * 0.001; // Time in seconds for wind calculations
+                
+                balloons.forEach(balloon => {
+                    if (balloon.userData.physicsBody) {
+                        const body = balloon.userData.physicsBody;
+                        
+                        // Apply buoyancy force (upward)
+                        body.applyImpulse(
+                            new RAPIER.Vector3(0, balloon.userData.buoyancyForce * deltaTime, 0),
+                            true
+                        );
+                        
+                        // Update wind direction periodically for more interesting movement
+                        if (windTime > balloon.userData.windChangeTime) {
+                            // Change wind direction every few seconds
+                            balloon.userData.windDirection = new THREE.Vector3(
+                                (Math.random() - 0.5) * 2,
+                                (Math.random() - 0.5) * 0.5, // Slight vertical component
+                                (Math.random() - 0.5) * 2
+                            ).normalize();
+                            balloon.userData.windStrength = 0.4 + Math.random() * 0.6; // Vary strength
+                            balloon.userData.windChangeTime = windTime + 2 + Math.random() * 3; // Change every 2-5 seconds
+                        }
+                        
+                        // Apply wind force with varying strength and direction
+                        const windVariation = 0.3 + Math.sin(windTime * 2 + Math.random() * Math.PI) * 0.2;
+                        const windForce = balloon.userData.windDirection.clone()
+                            .multiplyScalar(balloon.userData.windStrength * windVariation * deltaTime);
+                        
+                        body.applyImpulse(
+                            new RAPIER.Vector3(windForce.x, windForce.y, windForce.z),
+                            true
+                        );
+                        
+                        // Make balloon right itself (string should point down)
+                        // Get current rotation
+                        const rotation = body.rotation();
+                        const quat = new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+                        
+                        // Calculate desired "up" direction (opposite of string direction)
+                        // String should point down, so balloon should orient with top up
+                        const currentUp = new THREE.Vector3(0, 1, 0);
+                        currentUp.applyQuaternion(quat);
+                        
+                        // Desired up is just (0, 1, 0)
+                        const desiredUp = new THREE.Vector3(0, 1, 0);
+                        
+                        // Calculate axis of rotation needed
+                        const axis = new THREE.Vector3().crossVectors(currentUp, desiredUp);
+                        const angle = currentUp.angleTo(desiredUp);
+                        
+                        // Apply torque to right the balloon (stronger when more tilted)
+                        if (angle > 0.01) {
+                            axis.normalize();
+                            const torqueStrength = angle * 2.0; // Strength based on tilt angle
+                            
+                            body.applyTorqueImpulse(
+                                new RAPIER.Vector3(
+                                    axis.x * torqueStrength * deltaTime,
+                                    axis.y * torqueStrength * deltaTime,
+                                    axis.z * torqueStrength * deltaTime
+                                ),
+                                true
+                            );
+                        }
+                    }
+                });
+
+                // Apply spring forces to text and cake (pull back to original position)
+                const springStrength = 5.0; // How strong the pull is
+                const springDamping = 0.5; // Damping to prevent oscillation
+                
+                textPhysicsObjects.forEach(obj => {
+                    if (obj.physicsBody) {
+                        const body = obj.physicsBody;
+                        const currentPos = body.translation();
+                        const targetPos = obj.originalPosition;
+                        
+                        // Calculate displacement
+                        const displacement = {
+                            x: targetPos.x - currentPos.x,
+                            y: targetPos.y - currentPos.y,
+                            z: targetPos.z - currentPos.z
+                        };
+                        
+                        // Apply spring force (proportional to displacement)
+                        const force = new RAPIER.Vector3(
+                            displacement.x * springStrength,
+                            displacement.y * springStrength,
+                            displacement.z * springStrength
+                        );
+                        
+                        // Add damping (opposite to velocity)
+                        const velocity = body.linvel();
+                        force.x -= velocity.x * springDamping;
+                        force.y -= velocity.y * springDamping;
+                        force.z -= velocity.z * springDamping;
+                        
+                        body.applyImpulse(force, true);
+                    }
+                });
+                
+                // Step physics world
+                world.step(eventQueue);
+
+                // Sync balloons with physics bodies
+                balloons.forEach(balloon => {
+                    if (balloon.userData.physicsBody) {
+                        const body = balloon.userData.physicsBody;
+                        const translation = body.translation();
+                        const rotation = body.rotation();
+                        // Update visual position from physics
+                        balloon.position.set(translation.x, translation.y, translation.z);
+                        balloon.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+                    }
+                });
+
+                // Sync text and cake with physics bodies and update strings
+                textPhysicsObjects.forEach(obj => {
+                    if (obj.physicsBody) {
+                        const body = obj.physicsBody;
+                        const translation = body.translation();
+                        const rotation = body.rotation();
+                        
+                        // Update visual position
+                        if (obj.mesh) {
+                            // Text word
+                            obj.mesh.position.set(translation.x, translation.y, translation.z);
+                            obj.mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+                        } else if (obj.group) {
+                            // Cake
+                            obj.group.position.set(translation.x, translation.y, translation.z);
+                            obj.group.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+                        }
+                        
+                        // Update string visuals
+                        obj.strings.forEach((string, index) => {
+                            const stringMesh = string.mesh;
+                            const anchor = string.anchor;
+                            
+                            // For text words, connect to left/right edges; for cake, connect to center
+                            let attachmentPoint;
+                            if (obj.mesh && obj.width) {
+                                // Text word - attach to left (index 0) or right (index 1) edge
+                                // Account for rotation to get world-space edge position
+                                const edgeOffsetLocal = new THREE.Vector3(
+                                    index === 0 ? -obj.width / 2 : obj.width / 2,
+                                    0,
+                                    0
+                                );
+                                const quat = new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+                                edgeOffsetLocal.applyQuaternion(quat);
+                                attachmentPoint = {
+                                    x: translation.x + edgeOffsetLocal.x,
+                                    y: translation.y + edgeOffsetLocal.y,
+                                    z: translation.z + edgeOffsetLocal.z
+                                };
+                            } else {
+                                // Cake - attach to center
+                                attachmentPoint = translation;
+                            }
+                            
+                            // Calculate string direction and length
+                            const dx = attachmentPoint.x - anchor.x;
+                            const dy = attachmentPoint.y - anchor.y;
+                            const dz = attachmentPoint.z - anchor.z;
+                            const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                            
+                            // Position string at midpoint
+                            stringMesh.position.set(
+                                (anchor.x + attachmentPoint.x) / 2,
+                                (anchor.y + attachmentPoint.y) / 2,
+                                (anchor.z + attachmentPoint.z) / 2
+                            );
+                            
+                            // Scale string to match length
+                            stringMesh.scale.y = length;
+                            
+                            // Rotate string to point from anchor to attachment point
+                            const direction = new THREE.Vector3(dx, dy, dz).normalize();
+                            stringMesh.lookAt(
+                                stringMesh.position.x + direction.x,
+                                stringMesh.position.y + direction.y,
+                                stringMesh.position.z + direction.z
+                            );
+                            stringMesh.rotateX(Math.PI / 2);
+                        });
+                    }
+                });
+            } else {
+                // Manual animation fallback
+                // Calculate boundaries to match physics boundaries
+                const cameraDistance = 50;
+                const fov = 75;
+                const aspect = window.innerWidth / window.innerHeight;
+                const visibleHeight = 2 * Math.tan((fov * Math.PI / 180) / 2) * cameraDistance;
+                const visibleWidth = visibleHeight * aspect;
+                const paddingPercent = 0.2;
+                const boundaryWidth = visibleWidth * (1 - paddingPercent * 2);
+                const boundaryHeight = visibleHeight * (1 - paddingPercent * 2);
+                const boundaryDepth = 40;
+                
+                balloons.forEach(balloon => {
+                    // Update position
+                    balloon.position.add(balloon.userData.velocity);
+
+                    // Bounce off boundaries (matching physics boundaries)
+                    if (Math.abs(balloon.position.x) > boundaryWidth / 2) {
+                        balloon.userData.velocity.x *= -1;
+                    }
+                    if (Math.abs(balloon.position.y) > boundaryHeight / 2) {
+                        balloon.userData.velocity.y *= -1;
+                    }
+                    if (balloon.position.z > boundaryDepth / 2 || balloon.position.z < -boundaryDepth / 2) {
+                        balloon.userData.velocity.z *= -1;
+                    }
+
+                    // Add some random drift
+                    balloon.userData.velocity.x += (Math.random() - 0.5) * 0.01;
+                    balloon.userData.velocity.y += (Math.random() - 0.5) * 0.01;
+                    balloon.userData.velocity.z += (Math.random() - 0.5) * 0.01;
+
+                    // Limit velocity
+                    balloon.userData.velocity.clampLength(0, 0.3);
+
+                    // Rotate balloon
+                    balloon.rotation.x += balloon.userData.rotationSpeed.x;
+                    balloon.rotation.y += balloon.userData.rotationSpeed.y;
+                    balloon.rotation.z += balloon.userData.rotationSpeed.z;
+
+                    // Gentle floating motion
+                    balloon.position.y += Math.sin(Date.now() * 0.001 + balloon.position.x) * 0.01;
+                });
+
+                // Update strings for text and cake (even without physics)
+                textPhysicsObjects.forEach(obj => {
+                    const objectPos = obj.mesh ? obj.mesh.position : (obj.group ? obj.group.position : obj.originalPosition);
+                    
+                    obj.strings.forEach((string, index) => {
+                        const stringMesh = string.mesh;
+                        const anchor = string.anchor;
+                        
+                        // For text words, connect to left/right edges; for cake, connect to center
+                        let attachmentPoint;
+                        if (obj.mesh && obj.width) {
+                            // Text word - attach to left (index 0) or right (index 1) edge
+                            // Account for rotation if available
+                            const edgeOffsetLocal = new THREE.Vector3(
+                                index === 0 ? -obj.width / 2 : obj.width / 2,
+                                0,
+                                0
+                            );
+                            if (obj.mesh.quaternion) {
+                                edgeOffsetLocal.applyQuaternion(obj.mesh.quaternion);
+                            }
+                            attachmentPoint = new THREE.Vector3(
+                                objectPos.x + edgeOffsetLocal.x,
+                                objectPos.y + edgeOffsetLocal.y,
+                                objectPos.z + edgeOffsetLocal.z
+                            );
+                        } else {
+                            // Cake - attach to center
+                            attachmentPoint = objectPos;
+                        }
+                        
+                        // Calculate string direction and length
+                        const dx = attachmentPoint.x - anchor.x;
+                        const dy = attachmentPoint.y - anchor.y;
+                        const dz = attachmentPoint.z - anchor.z;
+                        const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        
+                        // Position string at midpoint
+                        stringMesh.position.set(
+                            (anchor.x + attachmentPoint.x) / 2,
+                            (anchor.y + attachmentPoint.y) / 2,
+                            (anchor.z + attachmentPoint.z) / 2
+                        );
+                        
+                        // Scale string to match length
+                        stringMesh.scale.y = length;
+                        
+                        // Rotate string to point from anchor to attachment point
+                        const direction = new THREE.Vector3(dx, dy, dz).normalize();
+                        stringMesh.lookAt(
+                            stringMesh.position.x + direction.x,
+                            stringMesh.position.y + direction.y,
+                            stringMesh.position.z + direction.z
+                        );
+                        stringMesh.rotateX(Math.PI / 2);
+                    });
+                });
+            }
+
+            // Animate confetti
+            for (let i = confettiParticles.length - 1; i >= 0; i--) {
+                const confetti = confettiParticles[i];
+                
+                // Sync with physics body or use manual animation
+                if (confetti.userData.physicsBody && usePhysics && world && RAPIER) {
+                    const body = confetti.userData.physicsBody;
+                    const translation = body.translation();
+                    confetti.position.set(translation.x, translation.y, translation.z);
+                } else if (confetti.userData.velocity) {
+                    // Manual animation fallback
+                    confetti.userData.velocity.y -= 0.01; // gravity
+                    confetti.position.add(confetti.userData.velocity);
+                    confetti.rotation.x += confetti.userData.rotationSpeed.x;
+                    confetti.rotation.y += confetti.userData.rotationSpeed.y;
+                    confetti.rotation.z += confetti.userData.rotationSpeed.z;
+                }
+                
+                // Make confetti face camera (billboard effect) - override rotation
+                confetti.lookAt(camera.position);
+                
+                // Update lifetime and fade out
+                const elapsed = Date.now() - confetti.userData.createdAt;
+                const lifetimeRatio = elapsed / confetti.userData.maxLifetime;
+                confetti.material.opacity = Math.max(0, 1 - lifetimeRatio);
+                
+                // Remove confetti when lifetime expires or it falls too far
+                if (elapsed >= confetti.userData.maxLifetime || confetti.position.y < -50) {
+                    // Remove physics body
+                    if (confetti.userData.physicsBody && usePhysics && world && RAPIER) {
+                        world.removeRigidBody(confetti.userData.physicsBody);
+                    }
+                    scene.remove(confetti);
+                    confetti.geometry.dispose();
+                    confetti.material.dispose();
+                    confettiParticles.splice(i, 1);
+                }
+            }
+
+            // Animate neon pulsing
+            if (neonElements.material && neonElements.light && neonElements.glowMaterial) {
+                const time = Date.now() * 0.001;
+                const pulse = Math.sin(time * 2) * 0.3 + 0.7;
+                neonElements.material.emissiveIntensity = pulse * 1.5;
+                neonElements.light.intensity = pulse * 2;
+                neonElements.glowMaterial.opacity = pulse * 0.3;
+            }
+
+            // Animate candle flame
+            textPhysicsObjects.forEach(obj => {
+                if (obj.flameGroup && obj.flameLight) {
+                    const time = Date.now() * 0.005;
+                    // Flickering motion (relative to base position)
+                    const flickerX = Math.sin(time * 3) * 0.05;
+                    const flickerY = Math.sin(time * 2.5) * 0.05;
+                    const flickerZ = Math.cos(time * 2.7) * 0.05;
+                    
+                    // Scale variation for flickering
+                    const scaleVariation = Math.sin(time * 4) * 0.1 + 1.0;
+                    obj.flameGroup.scale.set(scaleVariation, scaleVariation, scaleVariation);
+                    
+                    // Store base position if not already stored
+                    if (!obj.flameBasePosition) {
+                        obj.flameBasePosition = obj.flameGroup.position.clone();
+                    }
+                    
+                    // Apply flicker relative to base position
+                    obj.flameGroup.position.set(
+                        obj.flameBasePosition.x + flickerX,
+                        obj.flameBasePosition.y + flickerY,
+                        obj.flameBasePosition.z + flickerZ
+                    );
+                    
+                    // Light intensity variation
+                    const lightIntensity = Math.sin(time * 3) * 0.3 + 1.7;
+                    obj.flameLight.intensity = lightIntensity;
+                    
+                    // Update light position to match flame
+                    if (obj.group) {
+                        const worldPos = new THREE.Vector3();
+                        obj.flameGroup.getWorldPosition(worldPos);
+                        obj.flameLight.position.copy(worldPos);
+                        obj.flameLight.position.sub(obj.group.position);
+                    }
+                }
+            });
+
+            // Rotate camera slightly for dynamic view
+            const time = Date.now() * 0.0005;
+            camera.position.x = Math.sin(time) * 2;
+            camera.position.y = Math.cos(time * 0.7) * 2;
+            camera.lookAt(0, 0, 0);
+
+            renderer.render(scene, camera);
+        }
+
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Bluesy Happy Birthday music
+            let musicSequence = null;
+            let musicPlaying = false;
+            
+            function createBluesyHappyBirthday() {
+                // Happy Birthday melody notes (in C major, then transposed to blues)
+                // C C D C F E | C C D C G F | C C C A F E D | Bb Bb A F G F
+                const melody = [
+                    'C4', 'C4', 'D4', 'C4', 'F4', 'E4',
+                    'C4', 'C4', 'D4', 'C4', 'G4', 'F4',
+                    'C4', 'C4', 'C5', 'A4', 'F4', 'E4', 'D4',
+                    'Bb3', 'Bb3', 'A4', 'F4', 'G4', 'F4'
+                ];
+                
+                // Create bluesy instruments
+                const melodySynth = new Tone.Synth({
+                    oscillator: { type: 'sawtooth' },
+                    envelope: { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.3 }
+                }).toDestination();
+                
+                const bassSynth = new Tone.MonoSynth({
+                    oscillator: { type: 'square' },
+                    envelope: { attack: 0.01, decay: 0.3, sustain: 0.4, release: 0.2 },
+                    filterEnvelope: { attack: 0.01, decay: 0.1, sustain: 0.2, release: 0.1, baseFrequency: 200, octaves: 2 }
+                }).toDestination();
+                
+                const chordSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.1, decay: 0.3, sustain: 0.4, release: 0.5 }
+                }).toDestination();
+                
+                // Blues progression: A7, D7, A7, A7, D7, D7, A7, A7, E7, D7, A7, E7
+                const bluesChords = [
+                    ['A3', 'C#4', 'E4', 'G4'], ['D3', 'F#3', 'A3', 'C4'],
+                    ['A3', 'C#4', 'E4', 'G4'], ['A3', 'C#4', 'E4', 'G4'],
+                    ['D3', 'F#3', 'A3', 'C4'], ['D3', 'F#3', 'A3', 'C4'],
+                    ['A3', 'C#4', 'E4', 'G4'], ['A3', 'C#4', 'E4', 'G4'],
+                    ['E3', 'G#3', 'B3', 'D4'], ['D3', 'F#3', 'A3', 'C4'],
+                    ['A3', 'C#4', 'E4', 'G4'], ['E3', 'G#3', 'B3', 'D4']
+                ];
+                
+                // Walking bass line
+                const bassNotes = [
+                    'A2', 'C3', 'E3', 'G3', 'A2', 'C3', 'E3', 'G3',
+                    'D2', 'F#2', 'A2', 'C3', 'D2', 'F#2', 'A2', 'C3',
+                    'A2', 'C3', 'E3', 'G3', 'A2', 'C3', 'E3', 'G3',
+                    'E2', 'G#2', 'B2', 'D3', 'D2', 'F#2', 'A2', 'C3',
+                    'A2', 'C3', 'E3', 'G3', 'E2', 'G#2', 'B2', 'D3'
+                ];
+                
+                // Create sequence
+                const tempo = 120; // BPM
+                Tone.Transport.bpm.value = tempo;
+                
+                // Melody timing (in beats) - Happy Birthday rhythm
+                // C C D C F E | C C D C G F | C C C A F E D | Bb Bb A F G F
+                const melodyTiming = [0.5, 0.5, 1, 1, 1, 2, 0.5, 0.5, 1, 1, 1, 2, 0.5, 0.5, 1, 1, 1, 1, 2, 0.5, 0.5, 1, 1, 1, 2];
+                let melodyTime = 0;
+                
+                // Create melody part with proper timing
+                const melodyEvents = melody.map((note, i) => {
+                    const start = melodyTime;
+                    melodyTime += melodyTiming[i] * (60 / tempo);
+                    return { time: start, note: note };
+                });
+                
+                const melodyPart = new Tone.Part((time, value) => {
+                    melodySynth.triggerAttackRelease(value.note, '8n', time);
+                }, melodyEvents);
+                
+                const bassPart = new Tone.Part((time, value) => {
+                    bassSynth.triggerAttackRelease(value.note, '8n', time);
+                }, bassNotes.map((note, i) => ({
+                    time: i * (60 / tempo) * 0.5,
+                    note: note
+                })));
+                
+                const chordPart = new Tone.Part((time, value) => {
+                    chordSynth.triggerAttackRelease(value.chord, '2n', time);
+                }, bluesChords.map((chord, i) => ({
+                    time: i * (60 / tempo) * 2,
+                    chord: chord
+                })));
+                
+                // Calculate total duration (about 20 seconds)
+                const totalDuration = melodyTime + 2;
+                
+                return {
+                    parts: [melodyPart, bassPart, chordPart],
+                    duration: totalDuration,
+                    stop: () => {
+                        melodyPart.stop();
+                        bassPart.stop();
+                        chordPart.stop();
+                        Tone.Transport.stop();
+                        Tone.Transport.cancel();
+                    },
+                    start: () => {
+                        Tone.Transport.start();
+                        melodyPart.start(0);
+                        bassPart.start(0);
+                        chordPart.start(0);
+                    }
+                };
+            }
+            
+            // Never Gonna Give You Up (Rickroll) - plays when all balloons are popped
+            let rickrollSequence = null;
+            
+            function createNeverGonnaGiveYouUp() {
+                const tempo = 113; // Original tempo
+                Tone.Transport.bpm.value = tempo;
+                
+                // Mapping numbers to B minor scale: 1=B, 2=C#, 3=D, 4=E, 5=F#, 6=G, 7=A, 8=B, 9=C#, 10=D
+                // Verse melody based on provided notation
+                const verseMelody = [
+                    // "We're no strangers to love" - 4 5 6 6 7 5-3
+                    'E4', 'F#4', 'G4', 'G4', 'A4', 'F#4', 'D4',
+                    // "You know the rules and so do I" - 4 4 5 6 3 10 10 7
+                    'E4', 'E4', 'F#4', 'G4', 'D4', 'D5', 'D5', 'A4',
+                    // "A full commitment's what i'm thinking of" - 4 4 5 6 6 6 7 5 4 3
+                    'E4', 'E4', 'F#4', 'G4', 'G4', 'G4', 'A4', 'F#4', 'E4', 'D4',
+                    // "You wouldn't get this from any other guy" - 4 4 5 6 6 6 7 7 7 8 7
+                    'E4', 'E4', 'F#4', 'G4', 'G4', 'G4', 'A4', 'A4', 'A4', 'B4', 'A4',
+                    // "I just wanna tell you how i'm feeling" - 6> 7 8 6 7 7 7 8 7 3
+                    'G4', 'A4', 'B4', 'G4', 'A4', 'A4', 'A4', 'B4', 'A4', 'D4',
+                    // "Gotta make you understand" - 4 5 6 3 6 8 7
+                    'E4', 'F#4', 'G4', 'D4', 'G4', 'B4', 'A4'
+                ];
+                
+                // Chorus melody based on provided notation
+                const chorusMelody = [
+                    // "Never gonna give you up" - 3 3 4 3 3 3 6.5 6.5 5
+                    'D4', 'D4', 'E4', 'D4', 'D4', 'D4', 'G4', 'G4', 'F#4',
+                    // "Never gonna let you down" - 1-2 4-2 5 5 4-3.5-2
+                    'B3', 'C#4', 'E4', 'C#4', 'F#4', 'F#4', 'E4', 'D4', 'C#4',
+                    // "Never gonna run around and dessert you" - 1-2 4-2 4 5-3.5 1 1-5 4
+                    'B3', 'C#4', 'E4', 'C#4', 'E4', 'F#4', 'D4', 'B3', 'B3', 'F#4', 'E4'
+                ];
+                
+                // Combine verse and chorus (repeat chorus)
+                const fullMelody = [...verseMelody, ...chorusMelody, ...chorusMelody];
+                
+                // Timing for verse (in beats)
+                const verseTiming = [
+                    1, 1, 1, 1, 1, 1.5, 0.5,  // "We're no strangers to love"
+                    1, 1, 1, 1, 1, 1, 1, 1,    // "You know the rules and so do I"
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  // "A full commitment's what i'm thinking of"
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  // "You wouldn't get this from any other guy"
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  // "I just wanna tell you how i'm feeling"
+                    1, 1, 1, 1, 1, 1, 1  // "Gotta make you understand"
+                ];
+                
+                // Timing for chorus
+                const chorusTiming = [
+                    1, 1, 1, 1, 1, 1, 0.5, 0.5, 1,  // "Never gonna give you up"
+                    1, 0.5, 1, 0.5, 1, 1, 1, 0.5, 0.5,  // "Never gonna let you down"
+                    1, 0.5, 1, 0.5, 1, 1, 0.5, 1, 1, 0.5, 1  // "Never gonna run around and dessert you"
+                ];
+                
+                const fullTiming = [...verseTiming, ...chorusTiming, ...chorusTiming];
+                
+                // Calculate total melody duration first
+                const totalMelodyBeats = fullTiming.reduce((sum, beat) => sum + beat, 0);
+                const totalMelodyDuration = totalMelodyBeats * (60 / tempo);
+                
+                // Bass line following G-A-F#m-Bm progression
+                // Extended to cover verse + chorus (each G-A-F#m-Bm cycle is 8 beats)
+                const bassPattern = ['G2', 'G2', 'A2', 'A2', 'F#2', 'F#2', 'B2', 'B2']; // 8 beats per cycle
+                // Calculate how many cycles we need
+                const bassCycles = Math.ceil(totalMelodyBeats / 8) + 1;
+                const bassNotes = [];
+                for (let i = 0; i < bassCycles; i++) {
+                    bassNotes.push(...bassPattern);
+                }
+                
+                // Chord progression: G - A - F#m - Bm (correct progression)
+                // Each chord lasts 2 beats, so 4 chords = 8 beats per cycle
+                const chordPattern = [
+                    ['G3', 'B3', 'D4'], // G
+                    ['A3', 'C#4', 'E4'], // A
+                    ['F#3', 'A3', 'C#4'], // F#m
+                    ['B3', 'D4', 'F#4']  // Bm
+                ];
+                // Calculate how many chord cycles we need
+                const chordCycles = Math.ceil(totalMelodyBeats / 8) + 1;
+                const chords = [];
+                for (let i = 0; i < chordCycles; i++) {
+                    chords.push(...chordPattern);
+                }
+                
+                // Create instruments
+                const melodySynth = new Tone.Synth({
+                    oscillator: { type: 'sawtooth' },
+                    envelope: { attack: 0.05, decay: 0.2, sustain: 0.6, release: 0.3 }
+                }).toDestination();
+                
+                const bassSynth = new Tone.MonoSynth({
+                    oscillator: { type: 'square' },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.2 }
+                }).toDestination();
+                
+                const chordSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.1, decay: 0.3, sustain: 0.5, release: 0.5 }
+                }).toDestination();
+                
+                // Create melody events using the full melody
+                let melodyTime = 0;
+                const melodyEvents = fullMelody.map((note, i) => {
+                    const start = melodyTime;
+                    melodyTime += fullTiming[i] * (60 / tempo);
+                    return { time: start, note: note };
+                });
+                
+                const melodyPart = new Tone.Part((time, value) => {
+                    melodySynth.triggerAttackRelease(value.note, '8n', time);
+                }, melodyEvents);
+                
+                // Create bass part
+                const bassPart = new Tone.Part((time, value) => {
+                    bassSynth.triggerAttackRelease(value.note, '4n', time);
+                }, bassNotes.map((note, i) => ({
+                    time: i * (60 / tempo) * 0.5,
+                    note: note
+                })));
+                
+                // Create chord part - chords change every 2 beats (G-A-F#m-Bm pattern)
+                const chordPart = new Tone.Part((time, value) => {
+                    chordSynth.triggerAttackRelease(value.chord, '2n', time);
+                }, chords.map((chord, i) => ({
+                    time: i * (60 / tempo) * 2, // Each chord lasts 2 beats
+                    chord: chord
+                })));
+                
+                const totalDuration = totalMelodyDuration + 2;
+                
+                return {
+                    parts: [melodyPart, bassPart, chordPart],
+                    duration: totalDuration,
+                    stop: () => {
+                        melodyPart.stop();
+                        bassPart.stop();
+                        chordPart.stop();
+                        Tone.Transport.stop();
+                        Tone.Transport.cancel();
+                    },
+                    start: () => {
+                        Tone.Transport.start();
+                        melodyPart.start(0);
+                        bassPart.start(0);
+                        chordPart.start(0);
+                    }
+                };
+            }
+            
+            function playRickroll() {
+                if (rickrollSequence) {
+                    rickrollSequence.stop();
+                }
+                
+                // Start Tone.js if needed
+                Tone.start().then(() => {
+                    rickrollSequence = createNeverGonnaGiveYouUp();
+                    rickrollSequence.start();
+                    console.log('🎵 Never gonna give you up! 🎵');
+                });
+            }
+            
+            // Make playRickroll accessible globally
+            window.playRickroll = playRickroll;
+            
+            // Music toggle
+            const musicCheckbox = document.getElementById('music-checkbox');
+            let musicTimeout = null;
+            
+            function playMusic() {
+                if (musicSequence) {
+                    musicSequence.stop();
+                }
+                
+                musicSequence = createBluesyHappyBirthday();
+                musicSequence.start();
+                musicPlaying = true;
+                
+                // Flame stays out while music is playing (already hidden by candle click)
+                
+                // Auto-stop when song ends
+                const duration = musicSequence.duration * 1000; // Convert to milliseconds
+                musicTimeout = setTimeout(() => {
+                    musicSequence.stop();
+                    musicPlaying = false;
+                    musicCheckbox.checked = false;
+                    showFlame(); // Relight flame when song ends
+                }, duration);
+            }
+            
+            function stopMusic() {
+                if (musicSequence) {
+                    musicSequence.stop();
+                }
+                if (musicTimeout) {
+                    clearTimeout(musicTimeout);
+                    musicTimeout = null;
+                }
+                musicPlaying = false;
+                // Relight flame when music stops
+                showFlame();
+            }
+            
+            function showFlame() {
+                if (window.candleFlameGroup) {
+                    window.candleFlameGroup.visible = true;
+                }
+                if (window.candleFlameLight) {
+                    window.candleFlameLight.intensity = 2;
+                }
+            }
+            
+            function hideFlame() {
+                if (window.candleFlameGroup) {
+                    window.candleFlameGroup.visible = false;
+                }
+                if (window.candleFlameLight) {
+                    window.candleFlameLight.intensity = 0;
+                }
+            }
+            
+            // Function to start music from candle click
+            window.startMusicFromCandle = function() {
+                if (!musicPlaying) {
+                    // Hide flame when candle is clicked (blow it out)
+                    hideFlame();
+                    // Start Tone.js context if needed
+                    Tone.start().then(() => {
+                        musicCheckbox.checked = true;
+                        playMusic(); // Flame stays out while music plays
+                    });
+                }
+            };
+            
+            musicCheckbox.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    // Start Tone.js context if needed
+                    if (Tone.context.state !== 'running') {
+                        Tone.start();
+                    }
+                    hideFlame(); // Hide flame when music is toggled on
+                    playMusic();
+                } else {
+                    stopMusic();
+                }
+            });
+            
+            // Candle starts lit (flame visible)
+            setTimeout(() => {
+                showFlame();
+                musicCheckbox.checked = false;
+            }, 100);
+
+            // Wireframe toggle checkbox
+            const wireframeCheckbox = document.getElementById('wireframe-checkbox');
+            wireframeCheckbox.addEventListener('change', (e) => {
+                console.log('Wireframe toggle:', e.target.checked, 'wireframes count:', boundaryWireframes.length);
+                boundaryWireframes.forEach((wireframe, index) => {
+                    wireframe.visible = e.target.checked;
+                    console.log(`Wireframe ${index} visible:`, wireframe.visible, 'position:', wireframe.position);
+                });
+            });
+
+            // Secret Rickroll button (invisible, top right)
+            const secretButton = document.getElementById('secret-rickroll-button');
+            secretButton.addEventListener('click', () => {
+                if (window.playRickroll) {
+                    window.playRickroll();
+                    console.log('🎵 Secret Rickroll activated! 🎵');
+                }
+            });
+
+            // Start animation
+            animate();
+        }
+    </script>
+</body>
+</html>
